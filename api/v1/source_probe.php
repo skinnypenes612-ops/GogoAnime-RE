@@ -68,8 +68,30 @@ $base = $provider === 'worker' ? 'https://api.apurvsikka.workers.dev' : rtrim(ge
 $recent = source_probe_get($base, 'recent/1');
 if (!$recent['ok']) api_send(502, ['ok'=>false, 'stage'=>'recent', 'source'=>$provider === 'worker' ? 'gogoanime-worker-mirror' : 'gogoanime-janime', 'base'=>$base, 'probe'=>$recent]);
 
-$items = $recent['data']['results'] ?? null;
-if (!is_array($items) || !$items) api_send(502, ['ok'=>false, 'stage'=>'recent_schema', 'source'=>'gogoanime-janime', 'error'=>'expected_nonempty_results_array']);
+$sourceName = $provider === 'worker' ? 'gogoanime-worker-mirror' : 'gogoanime-janime';
+$recentData = $recent['data'];
+$items = null;
+if (is_array($recentData)) {
+    if (isset($recentData['results']) && is_array($recentData['results'])) $items = $recentData['results'];
+    elseif (isset($recentData['data']) && is_array($recentData['data'])) $items = $recentData['data'];
+    elseif (isset($recentData['recent']) && is_array($recentData['recent'])) $items = $recentData['recent'];
+    elseif (isset($recentData['episodes']) && is_array($recentData['episodes'])) $items = $recentData['episodes'];
+    elseif (array_is_list($recentData)) $items = $recentData;
+}
+if (!is_array($items) || !$items) {
+    $preview = json_encode($recentData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    api_send(502, [
+        'ok'=>false,
+        'stage'=>'recent_schema',
+        'source'=>$sourceName,
+        'base'=>$base,
+        'http_status'=>$recent['status'],
+        'error'=>'unrecognized_recent_response_shape',
+        'top_level_type'=>gettype($recentData),
+        'top_level_keys'=>is_array($recentData) ? array_keys($recentData) : [],
+        'response_preview'=>substr((string)$preview, 0, 1800)
+    ]);
+}
 
 $item = $items[0];
 $animeId = trim((string)($item['id'] ?? ''));
@@ -78,10 +100,10 @@ if ($animeId === '' || strtolower($animeId) === 'category') {
     $path = (string)parse_url($candidate, PHP_URL_PATH);
     if (preg_match('~/category/([^/]+)~', $path, $match)) $animeId = $match[1];
 }
-if ($animeId === '') api_send(502, ['ok'=>false, 'stage'=>'recent_schema', 'source'=>'gogoanime-janime', 'error'=>'first_recent_item_missing_id', 'fields'=>array_keys($item)]);
+if ($animeId === '') api_send(502, ['ok'=>false, 'stage'=>'recent_schema', 'source'=>$sourceName, 'error'=>'first_recent_item_missing_id', 'fields'=>array_keys($item)]);
 
 $animeResult = source_probe_get($base, 'anime/' . rawurlencode($animeId));
-if (!$animeResult['ok']) api_send(502, ['ok'=>false, 'stage'=>'anime', 'source'=>'gogoanime-janime', 'anime_id'=>$animeId, 'probe'=>$animeResult]);
+if (!$animeResult['ok']) api_send(502, ['ok'=>false, 'stage'=>'anime', 'source'=>$sourceName, 'anime_id'=>$animeId, 'probe'=>$animeResult]);
 
 $anime = $animeResult['data']['results'] ?? [];
 $episodes = $anime['episodes'] ?? [];
@@ -91,7 +113,7 @@ $last = end($episodes);
 $episodeId = '';
 if (is_array($last)) $episodeId = trim((string)($last[1] ?? $last['id'] ?? $last['episodeId'] ?? ''));
 if ($episodeId === '' && is_string($last)) $episodeId = trim($last);
-if ($episodeId === '') api_send(502, ['ok'=>false, 'stage'=>'episode_schema', 'source'=>'gogoanime-janime', 'error'=>'episode_id_not_found']);
+if ($episodeId === '') api_send(502, ['ok'=>false, 'stage'=>'episode_schema', 'source'=>$sourceName, 'error'=>'episode_id_not_found']);
 
 $episodeResult = source_probe_get($base, 'episode/' . rawurlencode($episodeId));
 if (!$episodeResult['ok']) api_send(502, ['ok'=>false, 'stage'=>'episode', 'source'=>'gogoanime-janime', 'episode_id'=>$episodeId, 'probe'=>$episodeResult]);
@@ -102,7 +124,7 @@ $sources = is_array($stream) ? ($stream['sources'] ?? []) : [];
 $servers = $episode['servers'] ?? [];
 api_send(200, [
     'ok'=>true,
-    'source'=>'gogoanime-janime',
+    'source'=>$sourceName,
     'base'=>$base,
     'recent'=>['status'=>$recent['status'], 'count'=>count($items), 'sample_fields'=>array_keys($item)],
     'anime'=>['status'=>$animeResult['status'], 'id'=>$animeId, 'title'=>$anime['name'] ?? $item['title'] ?? null, 'episode_count'=>count($episodes)],
