@@ -25,42 +25,43 @@ function source_probe_get($base, $path) {
 $provider = strtolower(trim((string)($_GET['provider'] ?? 'janime')));
 if ($provider === 'rouge') {
     $base = 'https://api-anime-rouge.vercel.app';
-    $recent = source_probe_get($base, 'gogoanime/recent-releases?page=1');
-    if (!$recent['ok']) api_send(502, ['ok'=>false, 'stage'=>'recent', 'source'=>'gogoanime-rouge', 'probe'=>$recent]);
-
-    $items = $recent['data'];
-    if (isset($items['results']) && is_array($items['results'])) $items = $items['results'];
-    if (!is_array($items) || !$items) api_send(502, ['ok'=>false, 'stage'=>'recent_schema', 'source'=>'gogoanime-rouge', 'error'=>'expected_nonempty_array']);
-
-    $item = reset($items);
-    $animeId = trim((string)($item['id'] ?? ''));
-    if ($animeId === '') {
-        $candidate = (string)($item['animeUrl'] ?? $item['episodeUrl'] ?? '');
-        $animeId = basename((string)parse_url($candidate, PHP_URL_PATH));
+    // Probe multiple documented catalogue routes plus title search. Do not assume
+    // the first route is populated; report the actual response shape for each.
+    $routes = [
+        'gogoanime/recent-releases?page=1',
+        'gogoanime/popular?page=1',
+        'gogoanime/top-airing?page=1',
+        'gogoanime/home',
+        'gogoanime/search?keyword=one%20piece&page=1'
+    ];
+    $checks = [];
+    foreach ($routes as $route) {
+        $probe = source_probe_get($base, $route);
+        $data = $probe['data'] ?? [];
+        $items = null;
+        if (is_array($data)) {
+            if (isset($data['results']) && is_array($data['results'])) $items = $data['results'];
+            elseif (isset($data['data']) && is_array($data['data'])) $items = $data['data'];
+            elseif (isset($data['results']['data']) && is_array($data['results']['data'])) $items = $data['results']['data'];
+            elseif (array_is_list($data)) $items = $data;
+        }
+        $checks[] = [
+            'route'=>$route,
+            'http_status'=>$probe['status'] ?? 0,
+            'ok'=>$probe['ok'] ?? false,
+            'top_level_type'=>gettype($data),
+            'top_level_keys'=>is_array($data) ? array_slice(array_keys($data), 0, 12) : [],
+            'count'=>is_array($items) ? count($items) : null,
+            'sample_fields'=>is_array($items) && isset($items[0]) && is_array($items[0]) ? array_keys($items[0]) : [],
+            'preview'=>substr((string)json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 0, 700)
+        ];
     }
-    if ($animeId === '') api_send(502, ['ok'=>false, 'stage'=>'recent_schema', 'source'=>'gogoanime-rouge', 'error'=>'first_recent_item_missing_anime_id', 'fields'=>array_keys($item)]);
-
-    $animeResult = source_probe_get($base, 'gogoanime/anime/' . rawurlencode($animeId));
-    if (!$animeResult['ok']) api_send(502, ['ok'=>false, 'stage'=>'anime', 'source'=>'gogoanime-rouge', 'anime_id'=>$animeId, 'probe'=>$animeResult]);
-
-    $info = $animeResult['data']['info'] ?? [];
     api_send(200, [
         'ok'=>true,
         'source'=>'gogoanime-rouge',
         'base'=>$base,
-        'recent'=>['status'=>$recent['status'], 'count'=>count($items), 'sample_fields'=>array_keys($item)],
-        'anime'=>[
-            'status'=>$animeResult['status'],
-            'id'=>$animeId,
-            'title'=>$info['name'] ?? $item['name'] ?? null,
-            'poster'=>$info['img'] ?? $item['img'] ?? null,
-            'episode_count'=>$info['episodes'] ?? null,
-            'genres'=>$info['genre'] ?? [],
-            'sample_fields'=>array_keys((array)$info)
-        ],
-        'episode_listing_supported'=>false,
-        'stream_resolution_supported'=>false,
-        'limitation'=>'The published GoGoAnime routes document an episode count but no GoGoAnime episode-list or server-resolution route. Recent-release entries expose an episodeId/episodeUrl, but this API documentation does not specify a stream resolver.'
+        'route_checks'=>$checks,
+        'note'=>'Catalogue discovery probe only; episode and stream resolution will be tested after a populated route is identified.'
     ]);
 }
 
