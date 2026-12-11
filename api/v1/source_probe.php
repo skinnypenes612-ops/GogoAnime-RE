@@ -23,6 +23,101 @@ function source_probe_get($base, $path) {
 }
 
 $provider = strtolower(trim((string)($_GET['provider'] ?? 'janime')));
+if ($provider === 'anineko') {
+    $base = 'https://anineko.to';
+    $searchUrl = $base . '/browser?keyword=Frieren';
+    $ctx = stream_context_create([
+        'http'=>[
+            'timeout'=>25,
+            'ignore_errors'=>true,
+            'header'=>"Accept: text/html,application/xhtml+xml\\r\\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\\r\\n"
+        ],
+        'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true]
+    ]);
+    $html = @file_get_contents($searchUrl, false, $ctx);
+    $status = 0;
+    foreach (($http_response_header ?? []) as $header) {
+        if (preg_match('/^HTTP\\/\\S+\\s+(\\d{3})/', $header, $m)) $status = (int)$m[1];
+    }
+    if ($html === false) api_send(502, ['ok'=>false,'stage'=>'search','source'=>'gogoanime-anineko','http_status'=>$status,'error'=>'search_page_unreachable','url'=>$searchUrl]);
+
+    libxml_use_internal_errors(true);
+    $doc = new DOMDocument();
+    $doc->loadHTML($html);
+    $xp = new DOMXPath($doc);
+    $cards = $xp->query("//article[contains(concat(' ', normalize-space(@class), ' '), ' nv-anime-card ')]");
+    $results = [];
+    foreach ($cards as $card) {
+        $anchors = $xp->query(".//h3[contains(concat(' ', normalize-space(@class), ' '), ' nv-anime-title ')]//a | .//a[contains(concat(' ', normalize-space(@class), ' '), ' nv-anime-thumb ')]", $card);
+        if (!$anchors || $anchors->length === 0) continue;
+        $a = $anchors->item(0);
+        $href = trim($a->getAttribute('href'));
+        if ($href === '') continue;
+        $imgNodes = $xp->query(".//img", $card);
+        $img = $imgNodes && $imgNodes->length ? $imgNodes->item(0)->getAttribute('src') : '';
+        $results[] = [
+            'id'=>$href,
+            'title'=>trim($a->getAttribute('title') ?: $a->textContent),
+            'poster'=>$img
+        ];
+    }
+    if (!$results) api_send(200, [
+        'ok'=>false,'stage'=>'search_schema','source'=>'gogoanime-anineko',
+        'base'=>$base,'http_status'=>$status,'error'=>'no_search_cards_found',
+        'html_bytes'=>strlen($html),'html_title'=>preg_match('/<title[^>]*>(.*?)<\\/title>/is',$html,$tm) ? trim(strip_tags($tm[1])) : null,
+        'html_preview'=>substr(preg_replace('/\\s+/', ' ', strip_tags($html)),0,500)
+    ]);
+
+    $selected = $results[0];
+    $watchPath = $selected['id'];
+    if (strpos($watchPath, '/watch/') !== 0) $watchPath = '/watch/' . ltrim($watchPath, '/');
+    $watchUrl = $base . $watchPath;
+    $watchHtml = @file_get_contents($watchUrl, false, $ctx);
+    if ($watchHtml === false) api_send(502,['ok'=>false,'stage'=>'episodes','source'=>'gogoanime-anineko','search_count'=>count($results),'selected'=>$selected,'error'=>'watch_page_unreachable']);
+
+    $watchDoc = new DOMDocument();
+    $watchDoc->loadHTML($watchHtml);
+    $wx = new DOMXPath($watchDoc);
+    $episodeNodes = $wx->query("//article[contains(concat(' ', normalize-space(@class), ' '), ' nv-info-episode-item ')]//a[contains(concat(' ', normalize-space(@class), ' '), ' nv-info-episode-main ')]");
+    $episodes = [];
+    foreach ($episodeNodes as $a) {
+        $href = trim($a->getAttribute('href'));
+        if ($href === '') continue;
+        $strong = $wx->query(".//strong", $a);
+        $span = $wx->query(".//span", $a);
+        $numText = $strong && $strong->length ? trim($strong->item(0)->textContent) : '';
+        $titleText = $span && $span->length ? trim($span->item(0)->textContent) : '';
+        preg_match('/ep-(\\d+(?:\\.\\d+)?)/', $href, $em);
+        $episodes[] = ['id'=>$href,'number'=>isset($em[1])?(float)$em[1]:null,'label'=>trim($numText . ' ' . $titleText)];
+    }
+    if (!$episodes) api_send(200,['ok'=>false,'stage'=>'episode_schema','source'=>'gogoanime-anineko','search_count'=>count($results),'selected'=>$selected,'error'=>'no_episode_links_found','watch_html_bytes'=>strlen($watchHtml)]);
+
+    $firstEpisode = $episodes[0];
+    $episodeUrl = $base . (strpos($firstEpisode['id'],'/')===0?'':'/') . $firstEpisode['id'];
+    $episodeHtml = @file_get_contents($episodeUrl, false, $ctx);
+    if ($episodeHtml === false) api_send(502,['ok'=>false,'stage'=>'servers','source'=>'gogoanime-anineko','selected'=>$selected,'episode_count'=>count($episodes),'first_episode'=>$firstEpisode,'error'=>'episode_page_unreachable']);
+
+    $episodeDoc = new DOMDocument();
+    $episodeDoc->loadHTML($episodeHtml);
+    $ex = new DOMXPath($episodeDoc);
+    $buttons = $ex->query("//button[contains(concat(' ', normalize-space(@class), ' '), ' nv-server-btn ')]");
+    $servers = [];
+    foreach ($buttons as $button) {
+        $video = trim($button->getAttribute('data-video'));
+        if ($video === '') continue;
+        if (strpos($video,'//')===0) $video='https:'.$video;
+        elseif (strpos($video,'/')===0) $video=$base.$video;
+        $servers[] = ['label'=>trim(preg_replace('/\\s+/',' ',$button->textContent)),'url'=>$video];
+    }
+    api_send(200,[
+        'ok'=>count($servers)>0,'source'=>'gogoanime-anineko','base'=>$base,
+        'search'=>['http_status'=>$status,'count'=>count($results),'sample'=>$selected],
+        'episodes'=>['count'=>count($episodes),'first'=>$firstEpisode],
+        'servers'=>['count'=>count($servers),'items'=>array_slice($servers,0,8)],
+        'next_stage'=>count($servers)>0?'embed_extraction':'server_buttons_not_found'
+    ]);
+}
+
 if ($provider === 'rouge') {
     $base = 'https://api-anime-rouge.vercel.app';
     // Probe multiple documented catalogue routes plus title search. Do not assume
