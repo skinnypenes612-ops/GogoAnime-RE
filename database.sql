@@ -409,19 +409,7 @@ ALTER TABLE `video_providers`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
--- Insert admin user
---
-INSERT INTO `users` (`name`, `email`, `password`, `role`, `remember_token`, `created_at`)
-VALUES (
-  'Admin',
-  'admin@gogoanime.com',
-  '$2y$10$HucLCTvwufDNS5MNMwcxGOTq8aHbr1o8rDQRL1cj7DiOpZXi9w5JW',
-  'admin',
-  NULL,
-  CURRENT_TIMESTAMP()
-);
-
-INSERT INTO `countries` (`name`, `slug`, `value`) VALUES ('Japan', 'japan', '2');
+-- Admin is provisioned from ADMIN_EMAIL and ADMIN_PASSWORD by scripts/initialize.php.\n\nINSERT INTO `countries` (`name`, `slug`, `value`) VALUES ('Japan', 'japan', '2');
 INSERT INTO `countries` (`name`, `slug`, `value`) VALUES ('China', 'china', '5');
 
 INSERT INTO `seasons` (`name`, `value`) VALUES ('Winter', '1');
@@ -436,7 +424,7 @@ INSERT INTO `types` (`name`, `value`) VALUES ('ONA', '4');
 INSERT INTO `types` (`name`, `value`) VALUES ('Special', '5');
 INSERT INTO `types` (`name`, `value`) VALUES ('Music', '6');
 
-COMMIT;
+INSERT INTO `video_providers` (`name`, `label`, `is_active`) VALUES ('GogoAnime Embed', 'GogoAnime Embed', 1);\n\nCOMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
