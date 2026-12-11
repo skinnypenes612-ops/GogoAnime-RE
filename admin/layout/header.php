@@ -18,6 +18,7 @@
         <a href="/admin/index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a>
         <a href="/admin/anime_list.php"><i class="fas fa-film"></i> Anime List</a>
         <a href="/admin/anime_add.php"><i class="fas fa-plus"></i> Add Anime</a>
+        <a href="/admin/gogo_sync.php"><i class="fas fa-sync-alt"></i> GogoAnime Sync</a>
         <a href="/admin/episode_list.php"><i class="fas fa-video"></i> Episode List</a>
         <a href="/admin/episode_add.php"><i class="fas fa-upload"></i> Add Episode</a>
         <a href="/admin/genre_list.php"><i class="fas fa-tags"></i> Genres</a>
