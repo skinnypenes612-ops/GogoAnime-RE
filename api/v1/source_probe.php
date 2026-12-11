@@ -64,9 +64,9 @@ if ($provider === 'rouge') {
     ]);
 }
 
-$base = rtrim(getenv('GOGO_SOURCE_API') ?: 'https://api3.janime.workers.dev', '/');
+$base = $provider === 'worker' ? 'https://api.apurvsikka.workers.dev' : rtrim(getenv('GOGO_SOURCE_API') ?: 'https://api3.janime.workers.dev', '/');
 $recent = source_probe_get($base, 'recent/1');
-if (!$recent['ok']) api_send(502, ['ok'=>false, 'stage'=>'recent', 'source'=>'gogoanime-janime', 'base'=>$base, 'probe'=>$recent]);
+if (!$recent['ok']) api_send(502, ['ok'=>false, 'stage'=>'recent', 'source'=>$provider === 'worker' ? 'gogoanime-worker-mirror' : 'gogoanime-janime', 'base'=>$base, 'probe'=>$recent]);
 
 $items = $recent['data']['results'] ?? null;
 if (!is_array($items) || !$items) api_send(502, ['ok'=>false, 'stage'=>'recent_schema', 'source'=>'gogoanime-janime', 'error'=>'expected_nonempty_results_array']);
