@@ -10,8 +10,9 @@ $sort = strtolower((string)($_GET['sort'] ?? 'popular'));
 $where = '';
 $params = [];
 if ($search !== '') {
-    $where = "WHERE (a.title LIKE :search OR a.synopsis LIKE :search)";
-    $params['search'] = '%' . $search . '%';
+    $where = "WHERE (a.title LIKE :title_search OR a.synopsis LIKE :synopsis_search)";
+    $params['title_search'] = '%' . $search . '%';
+    $params['synopsis_search'] = '%' . $search . '%';
 }
 
 $count = $conn->prepare("SELECT COUNT(*) FROM anime a $where");
