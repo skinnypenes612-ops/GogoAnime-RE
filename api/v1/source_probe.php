@@ -32,6 +32,11 @@ if (!is_array($items) || !$items) api_send(502, ['ok'=>false, 'stage'=>'recent_s
 
 $item = $items[0];
 $animeId = trim((string)($item['id'] ?? ''));
+if ($animeId === '' || strtolower($animeId) === 'category') {
+    $candidate = (string)($item['link'] ?? $item['animeUrl'] ?? '');
+    $path = (string)parse_url($candidate, PHP_URL_PATH);
+    if (preg_match('~/category/([^/]+)~', $path, $match)) $animeId = $match[1];
+}
 if ($animeId === '') api_send(502, ['ok'=>false, 'stage'=>'recent_schema', 'source'=>'gogoanime', 'error'=>'first_recent_item_missing_id', 'fields'=>array_keys($item)]);
 
 $animeResult = source_probe_get($base, 'anime/' . rawurlencode($animeId));
