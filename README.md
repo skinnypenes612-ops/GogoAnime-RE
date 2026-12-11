@@ -1,229 +1,157 @@
-![GogoAnime Clone Logo](logos/(HIGH-RES)GogoAnime-RE.png)
-
-# 🎌 GogoAnime Clone System — GogoAnime-RE
-**OFFICIAL REPOSITORY DOCUMENTATION**  
-A standalone vanilla PHP CMS for building anime streaming platforms with external video embedding.
-
----
-
-## 📌 Table of Contents
-1. [Project Identification](#1-project-identification)
-2. [Purpose and Scope](#2-purpose-and-scope)
-3. [System Summary](#3-system-summary)
-4. [Key Capabilities](#4-key-capabilities)
-5. [Technology Stack](#5-technology-stack)
-6. [High-Level Architecture](#6-high-level-architecture)
-7. [Directory Overview](#7-directory-overview)
-8. [Installation & Setup Summary](#8-installation--setup-summary)
-9. [🚀 Quick Setup (Recommended for Non-Technical Users)](#-quick-setup-recommended-for-non-technical-users)
-10. [Configuration Overview](#10-configuration-overview)
-11. [Administration Overview](#11-administration-overview)
-12. [Security Model Summary](#12-security-model-summary)
-13. [Operational Notes](#13-operational-notes)
-14. [Maintenance Expectations](#14-maintenance-expectations)
-15. [Limitations & Assumptions](#15-limitations-and-assumptions)
-16. [License](#16-license)
-17. [References](#17-references)
-
----
-
-## 1. Project Identification
-- **Project Name:** GogoAnime Clone System (GogoAnime-RE)
-- **Repository Type:** Anime Streaming Web Application
-- **Version:** 1.0.0
-- **Status:** Active Development & Maintenance
-
----
-
-## 2. Purpose and Scope
-A comprehensive CMS-based streaming interface for listing anime titles, episodes, details, and embedded video players — with a full admin panel for content management.
-
----
-
-## 3. System Summary
-Designed for **LAMP/LEMP stack**: Linux, Apache/Nginx, MySQL, PHP  
-Uses lightweight structure — no heavy dependencies.
-
----
-
-## 4. Key Capabilities
-- Anime Catalog & Metadata
-- Multiple Episode Providers
-- Bookmarks & Comments
-- Genre / Status Filtering
-- SEO-friendly URLs
-- Full Admin CMS
+# Going Merry — AnimeParadise Backend
 
----
+This repository contains the PHP backend used by **Going Merry**, a native Samsung Tizen anime app. The current integration exposes AnimeParadise through a small JSON API so the TV app does not need to implement the provider's API itself.
 
-## 5. Technology Stack
-| Component | Technology |
-|----------|------------|
-| Language | PHP 7+ / PHP 8+ |
-| Database | MySQL (Primary) / SQLite (Compatible PDO) |
-| Server | Apache + `mod_rewrite` |
-| Frontend | HTML5, CSS3, JavaScript |
+> **Current scope:** Anime only, using AnimeParadise as the primary source. Movies, TV shows, and cartoons are deliberately out of scope until the anime catalogue and playback path work end-to-end.
 
----
+## Deployment
 
-## 6. High-Level Architecture
-```ascii
-[User Browsers]
-      ↓
-[Apache + .htaccess]
-      ↓
- Frontend (Public UI) ---- Admin Panel (CRUD)
-      ↓                           ↓
-           [Database Layer → MySQL]
-````
+- **Platform:** Railway
+- **Service URL:** https://gogoanime-re-production.up.railway.app
+- **AnimeParadise bridge:** `/api/v1/animeparadise.php`
+- **Provider API:** `https://api.animeparadise.moe`
+- **Provider stream endpoint:** `https://stream.animeparadise.moe`
+- **Deployment branch:** `railway-deploy-going-merry`
 
----
+The deployed API base URL is:
 
-## 7. Directory Overview
+```
+https://gogoanime-re-production.up.railway.app/api/v1/animeparadise.php
+```
 
-* `/admin/` → Full CMS backend
-* `/app/` → Core logic and configs
-* `/assets/` → CSS/JS/Images
-* `/genre/`, `/status/`, `/sub-category/` → Routing handlers
-* `/staticHTML/` → Login & static pages
+## Architecture
 
----
+```text
+Samsung Tizen app
+       |
+       | HTTPS JSON requests
+       v
+Railway PHP backend
+       |
+       | Provider API requests
+       v
+AnimeParadise API / stream service
+       |
+       | HLS manifest and subtitle references
+       v
+Tizen AVPlay (native playback)
+```
 
-## 8. Installation & Setup Summary
+The backend adapts provider responses into a consistent JSON shape for the app. The intended playback path is native Tizen AVPlay. The bridge inspects the HLS master playlist and reports variants; it does not currently transcode video or guarantee that every upstream stream is compatible with the TV.
 
-1. Clone / download the repository
-2. Create a MySQL database & import `database.sql` (root directory)
-3. Update database credentials in:
+## API
 
-   ```
-   app/config/db.php
-   ```
-4. Ensure Apache `mod_rewrite` is enabled
-5. Point Document Root to repository
-6. Set writable permissions for `assets/uploads/`
+All operations use HTTP GET and return JSON. CORS is currently enabled for all origins. An OPTIONS preflight request is also supported.
 
-Full install guide → *INSTALLATION.md*
+### 1. Catalogue and search
 
----
+```http
+GET /api/v1/animeparadise.php?action=catalog&page=1
+GET /api/v1/animeparadise.php?action=catalog&page=1&q=Frieren
+GET /api/v1/animeparadise.php?action=catalog&page=1&sort=POPULARITY
+```
 
-## 🚀 Quick Setup (Recommended for Non-Technical Users)
+Parameters:
 
-> ⭐ This is the **fastest** way to get your site running!
+| Parameter | Required | Description |
+|---|---:|---|
+| `action` | No | `catalog` (default) |
+| `page` | No | Page number; minimum 1 |
+| `q` | No | Search text |
+| `sort` | No | `POPULARITY`, `RELEASE_DATE`, or `POST_DATE`; defaults to `POPULARITY` |
 
-1. **Delete** this file:
+Successful responses include `ok`, `source`, `page`, `query`, `sort`, `pagination`, and a `data` array. Anime cards currently normalize provider ID, slug, title, original title, synopsis, poster/cover, type, status, year, season, genres, episode count, rating, and available-language information.
 
-   ```
-   app/config/config.local.php
-   ```
-2. **Open and edit**:
+### 2. Recently added anime
 
-   ```
-   app/config/db.php
-   ```
+```http
+GET /api/v1/animeparadise.php?action=recent&page=1
+```
 
-   ➜ Add only your MySQL details
-   (`host`, `dbname`, `username`, `password`)
-3. **Import**:
+Returns deduplicated anime cards based on recently added episodes. Cards may also include `latest_episode`, `latest_episode_uid`, and `latest_episode_image`.
 
-   ```
-   database.sql
-   ```
+### 3. Anime details
 
-   into your database
-4. Upload the project to your hosting
-5. Visit your admin login **directly**:
+```http
+GET /api/v1/animeparadise.php?action=anime&slug=sousou-no-frieren
+```
 
-   ```
-   https://www.yourweb.com/admin/login.php
-   ```
+Requires `slug`. Returns the normalized anime card in the `anime` property.
 
-**Default Admin Login**
+### 4. Episode list
 
-* Email: **[admin@gogoanime.com](mailto:admin@gogoanime.com)**
-* Password: **admin123**
->[!IMPORTANT]
-> (MUST CHANGE password after login into admin panel from Users->Edit).
+```http
+GET /api/v1/animeparadise.php?action=episodes&anime_id=PROVIDER_ANIME_ID
+```
 
-🎉 Voilà! Admin Panel is live — Add anime & enjoy your own streaming site!
+Requires `anime_id`, which is the provider's internal anime ID (not the slug). Returns `anime_id`, `count`, and a `data` array. Each episode includes its UID, number, title, image, air date, and a `has_stream` indicator.
 
----
+### 5. Episode stream and playback metadata
 
-## 10. Configuration Overview
+```http
+GET /api/v1/animeparadise.php?action=episode&anime_id=PROVIDER_ANIME_ID&uid=EPISODE_UID
+```
 
-Config is handled via:
+Requires both `anime_id` and episode `uid`. The bridge resolves the provider episode, obtains its HLS playlist, and returns:
 
-* `app/config/db.php` — DB credentials
-* `app/config/info.php` — Website metadata
-* `app/app.json` — Deployment info
+- Episode identity and available `skip_data` (intro/outro metadata, if supplied upstream).
+- HLS master-playlist URL and HTTP status.
+- Available variant URLs, heights, bandwidths, and labels when they can be parsed from the playlist.
+- A descending `available_heights` list for quality selection.
+- Subtitle track references returned by the provider, with labels and types.
 
-More detail → *CONFIGURATION.md*
+The endpoint returns HTTP 200 when an HLS manifest is successfully retrieved and recognized; otherwise it returns an error response (normally HTTP 502). A successful response means the manifest was found, **not** that the TV has successfully played it.
 
----
+## Response and error conventions
 
-## 11. Administration Overview
+- Successful operations return `ok: true` and identify `source: "animeparadise"`.
+- Invalid or missing request parameters return HTTP 400.
+- Unsupported HTTP methods return HTTP 405.
+- Upstream/provider failures and missing or unavailable HLS manifests return HTTP 502.
+- Unknown actions return HTTP 400 and include the supported action names.
+- Responses are JSON encoded as UTF-8.
 
-The Admin CMS supports:
+## Playback compatibility
 
-* Anime / Genre / Episode Management
-* User & Comment moderation
-* SEO metadata editing
+The app is intended to use **Samsung Tizen AVPlay**, not a browser-based video player or a Jellyfin client.
 
-Access: `/admin/login.php`
-Docs → *ADMIN_GUIDE.md*
+Important implementation rules:
 
----
+1. Treat provider stream URLs as candidates, not proof of playback compatibility.
+2. Use only quality variants actually reported by the HLS manifest.
+3. Display only subtitle tracks actually returned by the provider.
+4. Test the stream, video codec/profile, audio codec, and manifest behavior on the target Samsung TV.
+5. Do not claim playback is working until it has been tested on the TV.
 
-## 12. Security Model Summary
+The bridge currently discovers HLS variants; it does not perform codec conversion, audio transcoding, or subtitle conversion.
 
-* Hashed passwords (DB)
-* Role-based Access Control
-* SQL injection protection (PDO prepared statements)
-* CSRF token checks in sensitive forms
+## Current status
 
----
+| Component | Status |
+|---|---|
+| Railway service deployment | Deployed |
+| AnimeParadise PHP bridge | Implemented |
+| Catalogue, recent, details, episodes, and episode resolution actions | Implemented in the bridge |
+| Live provider reliability | Requires continued monitoring |
+| Native Tizen app integration | In progress |
+| AVPlay playback on the target TV | Not yet verified end-to-end |
+| Movies, TV shows, and cartoons | Not started; intentionally deferred |
 
-## 13. Operational Notes
+Work proceeds one stage at a time: complete and verify the anime path before adding other content categories.
 
-* Does *not* host video files — only embeds external links
-* Ensure link freshness for optimal streaming
+## Development notes
 
----
+- Keep provider-specific request handling inside the backend adapter.
+- Keep the Tizen app dependent on the normalized backend response rather than AnimeParadise's raw API schema.
+- Preserve the distinction between the provider anime ID, anime slug, and episode UID.
+- Do not add AniList as a metadata dependency.
+- Do not introduce an Android helper or browser-only playback path unless a demonstrated Tizen limitation makes it necessary.
+- Do not store credentials or secrets in this README or commit them to the repository.
 
-## 14. Maintenance Expectations
+## Repository context
 
-* Weekly DB backups recommended
-* Audit episode links regularly
-* Monitor PHP error logs
+The repository originated as a GogoAnime-based PHP web application. The Going Merry deployment branch uses the AnimeParadise bridge described above for the native Tizen app. Legacy website/CMS files may remain in the repository; they are not the documented playback architecture for Going Merry.
 
----
+## License
 
-## 15. Limitations and Assumptions
-
-| Area          | Note                           |
-| ------------- | ------------------------------ |
-| Video Hosting | No local hosting / transcoding |
-| Emails        | No built-in verification       |
-| Rewrites      | Requires `.htaccess` support   |
-
----
-
-## 16. License
-
-This software is **proprietary** unless specified otherwise in `LICENSE`.
-
----
-
-## 17. References
-
-* *ARCHITECTURE.md*
-* *SYSTEM_OVERVIEW.md*
-* *DIRECTORY_STRUCTURE.md*
-* *DOCUMENTATION_INDEX.md*
-
----
-
-### 💬 Need help customizing or installing?
-
-Open an issue — contributions and improvements are welcome!
-
----
+Refer to the repository's `LICENSE` file for the applicable license terms.
