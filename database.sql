@@ -424,7 +424,7 @@ INSERT INTO `types` (`name`, `value`) VALUES ('ONA', '4');
 INSERT INTO `types` (`name`, `value`) VALUES ('Special', '5');
 INSERT INTO `types` (`name`, `value`) VALUES ('Music', '6');
 
-INSERT INTO `video_providers` (`name`, `label`, `is_active`) VALUES ('GogoAnime Embed', 'GogoAnime Embed', 1);\n\nCOMMIT;
+COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
