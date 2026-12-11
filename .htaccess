@@ -1,25 +1,27 @@
-php_value display_errors Off
-php_value mbstring.http_input auto
-php_value date.timezone America/New_York
 Options -Indexes
-IndexIgnore *
-IndexIgnore *.png *.zip *.jpg *.gif *.doc
-RewriteEngine on
-RewriteCond %{REQUESTFILENAME} !-f
-RewriteRule ^([^.]+)$ $1.php [NC,L]
+DirectoryIndex index.php index.html
 
-RewriteRule ^category/([a-zA-Z0-9-=_]+) anime-details.php
-RewriteRule ^([a-zA-Z0-9-=_]+)-episode-([a-zA-Z0-9-=_]+) streaming.php
-RewriteRule ^terms.html staticHTML/terms.php
-RewriteRule ^privacy.html staticHTML/privacy.php
-RewriteRule ^contact-us.html staticHTML/contact-us.php
-RewriteRule ^about-us.html staticHTML/about-us.php
-RewriteRule ^login.html staticHTML/login.php
-RewriteRule ^register.html staticHTML/register.php
-RewriteRule ^forget.html staticHTML/forget.php
-RewriteRule ^genre/([a-zA-Z0-9-=_]+) genre/id.php
-RewriteRule ^anime-list-([a-zA-Z0-9-=_]+) anime-list-az.php
-RewriteRule ^sub-category/([a-zA-Z0-9-=_]+) sub-category/id.php
-RewriteRule ^user.html staticHTML/user.php
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# Friendly routes must run before the generic PHP fallback.
+RewriteRule ^category/([a-zA-Z0-9-=_]+)$ anime-details.php [NC,L,QSA]
+RewriteRule ^([a-zA-Z0-9-=_]+)-episode-([a-zA-Z0-9-=_]+)$ streaming.php [NC,L,QSA]
+RewriteRule ^terms\.html$ staticHTML/terms.php [NC,L,QSA]
+RewriteRule ^privacy\.html$ staticHTML/privacy.php [NC,L,QSA]
+RewriteRule ^contact-us\.html$ staticHTML/contact-us.php [NC,L,QSA]
+RewriteRule ^about-us\.html$ staticHTML/about-us.php [NC,L,QSA]
+RewriteRule ^login\.html$ staticHTML/login.php [NC,L,QSA]
+RewriteRule ^register\.html$ staticHTML/register.php [NC,L,QSA]
+RewriteRule ^forget\.html$ staticHTML/forget.php [NC,L,QSA]
+RewriteRule ^genre/([a-zA-Z0-9-=_]+)$ genre/id.php [NC,L,QSA]
+RewriteRule ^anime-list-([a-zA-Z0-9-=_]+)$ anime-list-az.php [NC,L,QSA]
+RewriteRule ^sub-category/([a-zA-Z0-9-=_]+)$ sub-category/id.php [NC,L,QSA]
+RewriteRule ^user\.html$ staticHTML/user.php [NC,L,QSA]
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^([^.]+)$ $1.php [NC,L,QSA]
+</IfModule>
 
 ErrorDocument 404 /404.php
