@@ -154,16 +154,51 @@ if ($action === 'episode') {
     }
     $isHls = is_string($playlist) && strpos(ltrim($playlist), '#EXTM3U') === 0;
     $qualities = [];
-    if ($isHls && preg_match_all('/RESOLUTION=\d+x(\d+)/', $playlist, $matches)) {
-        $qualities = array_values(array_unique(array_map('intval', $matches[1])));
+    $variants = [];
+    if ($isHls) {
+        $lines = preg_split('/\r\n|\r|\n/', $playlist);
+        for ($i = 0; $i < count($lines); $i++) {
+            $line = trim($lines[$i]);
+            if (strpos($line, '#EXT-X-STREAM-INF:') !== 0) continue;
+            $height = 0;
+            $bandwidth = 0;
+            if (preg_match('/RESOLUTION=\d+x(\d+)/i', $line, $hm)) $height = (int)$hm[1];
+            if (preg_match('/BANDWIDTH=(\d+)/i', $line, $bm)) $bandwidth = (int)$bm[1];
+            $next = '';
+            for ($j = $i + 1; $j < count($lines); $j++) {
+                $candidate = trim($lines[$j]);
+                if ($candidate !== '' && substr($candidate, 0, 1) !== '#') {
+                    $next = $candidate;
+                    $i = $j;
+                    break;
+                }
+            }
+            if ($next === '') continue;
+            if (preg_match('/^https?:\/\//i', $next)) $variantUrl = $next;
+            elseif (strpos($next, '//') === 0) $variantUrl = 'https:' . $next;
+            elseif (substr($next, 0, 1) === '/') $variantUrl = AP_STREAM . $next;
+            else $variantUrl = AP_STREAM . '/' . $next;
+            if ($height > 0) $qualities[] = $height;
+            $variants[] = [
+                'url' => $variantUrl,
+                'height' => $height,
+                'bandwidth' => $bandwidth,
+                'label' => $height > 0 ? $height . 'p' : 'Variant'
+            ];
+        }
+        $qualities = array_values(array_unique($qualities));
         rsort($qualities);
+        usort($variants, function ($a, $b) {
+            if ($a['height'] !== $b['height']) return $b['height'] - $a['height'];
+            return $b['bandwidth'] - $a['bandwidth'];
+        });
     }
     api_send($isHls ? 200 : 502, [
         'ok'=>$isHls,'source'=>'animeparadise','episode'=>[
             'uid'=>$uid,'anime_id'=>$animeId,'title'=>$episode['title'] ?? null,
             'number'=>$episode['number'] ?? null,'skip_data'=>$episode['skipData'] ?? null
         ],
-        'stream'=>['type'=>'hls','url'=>$hlsUrl,'quality'=>'auto','available_heights'=>$qualities,'http_status'=>$playlistStatus],
+        'stream'=>['type'=>'hls','url'=>$hlsUrl,'quality'=>'auto','available_heights'=>$qualities,'variants'=>$variants,'http_status'=>$playlistStatus],
         'subtitles'=>$subtitles,'subtitle_count'=>count($subtitles),
         'error'=>$isHls ? null : 'hls_manifest_unavailable'
     ]);
