@@ -121,7 +121,7 @@ if ($provider === 'anineko') {
 
 if ($provider === 'animeparadise') {
     $base = 'https://api.animeparadise.moe';
-    $search = source_probe_get($base, 'search?sort=POPULARITY&page=1&q=Frieren&genres=');
+    $search = source_probe_get($base, 'search?q=Frieren&limit=20');
     $searchData = $search['data'] ?? [];
     $items = is_array($searchData['data'] ?? null) ? $searchData['data'] : [];
     if (!$search['ok'] || !$items) api_send(502, [
