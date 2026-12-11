@@ -40,7 +40,7 @@ function ap_get_json($path) {
 }
 
 function ap_anime_card($item) {
-    $poster = $item['posterImage']['large'] ?? $item['posterImage']['medium'] ?? $item['image'] ?? null;
+    // AnimeParadise's posterImage field points to AniList CDN; Going Merry must not use AniList.\n    // Prefer the provider's Kitsu cover artwork, then its own image field.\n    $poster = $item['coverImage']['large'] ?? $item['coverImage']['original'] ?? $item['image'] ?? null;
     $title = $item['alternativeTitle']['english'] ?? $item['title'] ?? '';
     return [
         'provider'=>'animeparadise',
