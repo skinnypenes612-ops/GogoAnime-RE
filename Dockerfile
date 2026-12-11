@@ -5,7 +5,7 @@ RUN apt-get update \
     && docker-php-ext-install pdo_mysql mbstring opcache \
     && a2enmod rewrite headers \
     && sed -i 's/Listen 80/Listen 8080/' /etc/apache2/ports.conf \
-    && sed -i 's/<VirtualHost *:80>/<VirtualHost *:8080>/' /etc/apache2/sites-available/000-default.conf \
+    && sed -i 's/<VirtualHost \\*:80>/<VirtualHost *:8080>/' /etc/apache2/sites-available/000-default.conf \
     && printf '\ndate.timezone=UTC\nexpose_php=Off\n' >> /usr/local/etc/php/conf.d/going-merry.ini \
     && rm -rf /var/lib/apt/lists/*
 
