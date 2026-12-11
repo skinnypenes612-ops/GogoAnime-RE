@@ -58,9 +58,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $animeRef = trim((string)($item['r_anime_id'] ?? ''));
             $episodeRef = trim((string)($item['episode_id'] ?? $item['r_episode_id'] ?? ''));
             if ($episodeRef === '' && isset($item['episode_url'])) $episodeRef = basename(parse_url((string)$item['episode_url'], PHP_URL_PATH) ?: '');
-            if ($animeRef === '' || $episodeRef === '') { $stats['skipped']++; continue; }
+            if ($animeRef === '') { $stats['skipped']++; continue; }
 
             $animeData = gogo_api_get('getAnime/' . rawurlencode(basename(parse_url($animeRef, PHP_URL_PATH) ?: $animeRef)));
+            $episodeIds = $animeData['episode_id'] ?? [];
+            if ($episodeRef === '' && is_array($episodeIds) && $episodeIds) {
+                $rawNumber = (string)($item['episode_num'] ?? '');
+                preg_match('/[0-9]+(?:\\.[0-9]+)?/', $rawNumber, $numberMatch);
+                $requestedNumber = isset($numberMatch[0]) ? (int)$numberMatch[0] : 0;
+                $episodeRef = (string)($episodeIds[$requestedNumber > 0 ? min($requestedNumber - 1, count($episodeIds) - 1) : count($episodeIds) - 1] ?? '');
+            }
+            if ($episodeRef === '') { $stats['skipped']++; continue; }
+
             $animeTitle = trim((string)($animeData['name'] ?? $item['r_name'] ?? ''));
             if ($animeTitle === '') { $stats['skipped']++; continue; }
             $sourceSlug = gogo_slug(basename(parse_url($animeRef, PHP_URL_PATH) ?: $animeRef));
