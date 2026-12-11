@@ -65,34 +65,55 @@ if ($provider === 'rouge') {
 }
 
 $base = $provider === 'worker' ? 'https://api.apurvsikka.workers.dev' : rtrim(getenv('GOGO_SOURCE_API') ?: 'https://api3.janime.workers.dev', '/');
-$recent = source_probe_get($base, 'recent/1');
-if (!$recent['ok']) api_send(502, ['ok'=>false, 'stage'=>'recent', 'source'=>$provider === 'worker' ? 'gogoanime-worker-mirror' : 'gogoanime-janime', 'base'=>$base, 'probe'=>$recent]);
-
 $sourceName = $provider === 'worker' ? 'gogoanime-worker-mirror' : 'gogoanime-janime';
-$recentData = $recent['data'];
+
+// Recent can be empty on a mirror while its popular catalogue is still populated.
+// Try the documented GoGoAnime popular route before treating the source as unavailable.
+$routes = $provider === 'worker'
+    ? ['recent/1', 'gogoPopular/1']
+    : ['recent/1', 'gogoPopular/1'];
+$routeChecks = [];
+$recent = null;
 $items = null;
-if (is_array($recentData)) {
-    if (isset($recentData['results']) && is_array($recentData['results'])) $items = $recentData['results'];
-    elseif (isset($recentData['data']) && is_array($recentData['data'])) $items = $recentData['data'];
-    elseif (isset($recentData['recent']) && is_array($recentData['recent'])) $items = $recentData['recent'];
-    elseif (isset($recentData['episodes']) && is_array($recentData['episodes'])) $items = $recentData['episodes'];
-    elseif (array_is_list($recentData)) $items = $recentData;
+$usedRoute = null;
+foreach ($routes as $route) {
+    $probe = source_probe_get($base, $route);
+    $routeData = $probe['data'] ?? [];
+    $candidateItems = null;
+    if (is_array($routeData)) {
+        if (isset($routeData['results']) && is_array($routeData['results'])) $candidateItems = $routeData['results'];
+        elseif (isset($routeData['data']) && is_array($routeData['data'])) $candidateItems = $routeData['data'];
+        elseif (isset($routeData['recent']) && is_array($routeData['recent'])) $candidateItems = $routeData['recent'];
+        elseif (isset($routeData['episodes']) && is_array($routeData['episodes'])) $candidateItems = $routeData['episodes'];
+        elseif (array_is_list($routeData)) $candidateItems = $routeData;
+    }
+    $routeChecks[] = [
+        'route'=>$route,
+        'http_status'=>$probe['status'] ?? 0,
+        'ok'=>$probe['ok'] ?? false,
+        'count'=>is_array($candidateItems) ? count($candidateItems) : null,
+        'keys'=>is_array($routeData) ? array_keys($routeData) : []
+    ];
+    if (($probe['ok'] ?? false) && is_array($candidateItems) && count($candidateItems) > 0) {
+        $recent = $probe;
+        $items = $candidateItems;
+        $usedRoute = $route;
+        break;
+    }
 }
 if (!is_array($items) || !$items) {
-    $preview = json_encode($recentData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $lastData = $probe['data'] ?? [];
+    $preview = json_encode($lastData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     api_send(502, [
         'ok'=>false,
-        'stage'=>'recent_schema',
+        'stage'=>'catalogue_empty',
         'source'=>$sourceName,
         'base'=>$base,
-        'http_status'=>$recent['status'],
-        'error'=>'unrecognized_recent_response_shape',
-        'top_level_type'=>gettype($recentData),
-        'top_level_keys'=>is_array($recentData) ? array_keys($recentData) : [],
-        'response_preview'=>substr((string)$preview, 0, 1800)
+        'error'=>'no_items_from_recent_or_popular',
+        'route_checks'=>$routeChecks,
+        'last_response_preview'=>substr((string)$preview, 0, 1200)
     ]);
 }
-
 $item = $items[0];
 $animeId = trim((string)($item['id'] ?? ''));
 if ($animeId === '' || strtolower($animeId) === 'category') {
