@@ -118,6 +118,68 @@ if ($provider === 'anineko') {
     ]);
 }
 
+
+if ($provider === 'animeparadise') {
+    $base = 'https://api.animeparadise.moe';
+    $search = source_probe_get($base, 'search?sort=POPULARITY&page=1&q=Frieren&genres=');
+    $searchData = $search['data'] ?? [];
+    $items = is_array($searchData['data'] ?? null) ? $searchData['data'] : [];
+    if (!$search['ok'] || !$items) api_send(502, [
+        'ok'=>false,'stage'=>'search','source'=>'animeparadise','http_status'=>$search['status'] ?? 0,
+        'error'=>'search_failed_or_empty','response_keys'=>is_array($searchData)?array_keys($searchData):[],
+        'preview'=>substr((string)json_encode($searchData,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE),0,900)
+    ]);
+    $anime = $items[0];
+    $animeId = trim((string)($anime['_id'] ?? $anime['id'] ?? ''));
+    if ($animeId === '') api_send(502,['ok'=>false,'stage'=>'search_schema','source'=>'animeparadise','fields'=>array_keys($anime),'error'=>'anime_id_missing']);
+    $episodesResult = source_probe_get($base, 'anime/' . rawurlencode($animeId) . '/episode');
+    $episodeData = $episodesResult['data'] ?? [];
+    $episodes = is_array($episodeData['data'] ?? null) ? $episodeData['data'] : [];
+    if (!$episodesResult['ok'] || !$episodes) api_send(502,[
+        'ok'=>false,'stage'=>'episodes','source'=>'animeparadise','anime_id'=>$animeId,
+        'http_status'=>$episodesResult['status'] ?? 0,'response_keys'=>is_array($episodeData)?array_keys($episodeData):[],
+        'error'=>'episode_list_failed_or_empty','preview'=>substr((string)json_encode($episodeData,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE),0,900)
+    ]);
+    $ep = $episodes[0];
+    $uid = trim((string)($ep['uid'] ?? $ep['_id'] ?? $ep['id'] ?? ''));
+    if ($uid === '') api_send(502,['ok'=>false,'stage'=>'episode_schema','source'=>'animeparadise','episode_fields'=>array_keys($ep),'error'=>'episode_uid_missing']);
+    $video = source_probe_get($base, 'ep/' . rawurlencode($uid) . '?origin=' . rawurlencode($animeId));
+    $videoData = $video['data'] ?? [];
+    $episodeInfo = $videoData['data']['episode'] ?? [];
+    $streamLink = trim((string)($episodeInfo['streamLink'] ?? ''));
+    if (!$video['ok'] || $streamLink === '') api_send(502,[
+        'ok'=>false,'stage'=>'stream_resolution','source'=>'animeparadise','http_status'=>$video['status'] ?? 0,
+        'anime_id'=>$animeId,'episode_uid'=>$uid,'response_keys'=>is_array($videoData)?array_keys($videoData):[],
+        'episode_keys'=>is_array($episodeInfo)?array_keys($episodeInfo):[],'error'=>'stream_link_missing',
+        'preview'=>substr((string)json_encode($videoData,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE),0,900)
+    ]);
+    $playlistUrl = 'https://stream.animeparadise.moe/m3u8?url=' . rawurlencode($streamLink);
+    $playlistCtx = stream_context_create(['http'=>[
+        'timeout'=>25,'ignore_errors'=>true,
+        'header'=>"Accept: application/vnd.apple.mpegurl,application/x-mpegURL,*/*\r\nUser-Agent: Mozilla/5.0 GoingMerry/1.0\r\nReferer: https://animeparadise.moe/\r\n"
+    ],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true]]);
+    $playlist = @file_get_contents($playlistUrl,false,$playlistCtx);
+    $playlistStatus = 0;
+    foreach (($http_response_header ?? []) as $header) if (preg_match('/^HTTP\/\S+\s+(\d{3})/',$header,$m)) $playlistStatus=(int)$m[1];
+    $isHls = is_string($playlist) && strpos(ltrim($playlist),'#EXTM3U') === 0;
+    $qualities = [];
+    if ($isHls && preg_match_all('/RESOLUTION=\d+x(\d+)/',$playlist,$qm)) $qualities = array_values(array_unique($qm[1]));
+    api_send(200,[
+        'ok'=>$isHls,'source'=>'animeparadise','base'=>$base,
+        'search'=>['http_status'=>$search['status'],'count'=>count($items),'sample'=>[
+            'title'=>$anime['alternativeTitle']['english'] ?? $anime['title'] ?? null,
+            'id'=>$animeId,'fields'=>array_keys($anime)
+        ]],
+        'episodes'=>['http_status'=>$episodesResult['status'],'count'=>count($episodes),'first'=>[
+            'uid'=>$uid,'number'=>$ep['number'] ?? null,'fields'=>array_keys($ep)
+        ]],
+        'stream'=>['http_status'=>$video['status'],'stream_link_present'=>true,'hls_http_status'=>$playlistStatus,
+            'is_hls_manifest'=>$isHls,'quality_heights'=>$qualities,'bytes'=>is_string($playlist)?strlen($playlist):0,
+            'subtitle_tracks'=>is_array($episodeInfo['subData'] ?? null)?count($episodeInfo['subData']):0],
+        'next_stage'=>$isHls?'integrate_api_and_tv_playback':'inspect_hls_proxy_response'
+    ]);
+}
+
 if ($provider === 'rouge') {
     $base = 'https://api-anime-rouge.vercel.app';
     // Probe multiple documented catalogue routes plus title search. Do not assume
